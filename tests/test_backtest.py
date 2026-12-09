@@ -107,3 +107,88 @@ def test_correlation_matrix_uses_common_trading_days():
     btc_r = [7100 / 7000 - 1, 7400 / 7100 - 1, 7500 / 7400 - 1]  # Monday's return spans the weekend
     assert list(corr.columns) == ["SPY", "BTC-USD"]
     assert corr.loc["SPY", "BTC-USD"] == pytest.approx(np.corrcoef(spy_r, btc_r)[0, 1])
+
+
+def _days(n, start="2020-01-01"):
+    return pd.date_range(start, periods=n, freq="D")
+
+
+def test_crossover_signal_is_one_when_the_short_average_is_above_the_long():
+    price = pd.Series([1, 1, 1, 1, 5, 5], dtype=float)
+    assert list(bt.crossover_signal(price, short=2, long=4)) == [0, 0, 0, 0, 1, 1]
+
+
+def test_crossover_signal_is_out_until_the_long_average_exists():
+    price = pd.Series([1.0, 2.0, 3.0])
+    assert list(bt.crossover_signal(price, short=2, long=4)) == [0, 0, 0]
+
+
+def test_position_trades_the_day_after_the_signal():
+    assert list(bt.position_from_signal(pd.Series([0, 1, 1, 0, 0]))) == [0, 0, 0, 1, 1]
+
+
+def test_changing_future_prices_never_changes_past_positions():
+    rng = np.random.default_rng(0)
+    price = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 300)))
+    t = 250
+    changed = price.copy()
+    changed.iloc[t:] *= 1.5
+    before = bt.position_from_signal(bt.crossover_signal(price, 20, 100))
+    after = bt.position_from_signal(bt.crossover_signal(changed, 20, 100))
+    pd.testing.assert_series_equal(before.iloc[: t + 2], after.iloc[: t + 2])
+
+
+def test_fees_are_charged_on_every_trade():
+    idx = _days(5)
+    price = pd.Series(100.0, index=idx)
+    position = pd.Series([0, 1, 0, 1, 1], index=idx, dtype=float)
+    result = bt.backtest(price, position, pd.Series(0.0, index=idx), 0.01, "2020-01-01", "2020-01-05")
+    assert list(result["trade"]) == [0, 1, 1, 1, 0]
+    assert result["equity"].iloc[-1] == pytest.approx(0.99**3)
+
+
+def test_buy_and_hold_pays_one_entry_fee_and_follows_the_price():
+    idx = _days(4)
+    price = pd.Series([100.0, 110.0, 99.0, 120.0], index=idx)
+    rf = pd.Series(0.0001, index=idx)
+    result = bt.backtest(price, bt.buy_and_hold_position(price), rf, 0.001, "2020-01-01", "2020-01-04")
+    assert result["trade"].sum() == 1
+    assert result["equity"].iloc[-1] == pytest.approx(0.999 * 120 / 100)
+
+
+def test_cash_earns_the_risk_free_rate():
+    idx = _days(4)
+    price = pd.Series([100.0, 50.0, 200.0, 10.0], index=idx)
+    rf = pd.Series(0.001, index=idx)
+    result = bt.backtest(price, pd.Series(0.0, index=idx), rf, 0.01, "2020-01-01", "2020-01-04")
+    assert result["equity"].iloc[-1] == pytest.approx(1.001**3)
+
+
+def test_days_before_start_do_not_count():
+    idx = _days(6)
+    price = pd.Series([100.0, 200.0, 100.0, 100.0, 110.0, 121.0], index=idx)
+    zero = pd.Series(0.0, index=idx)
+    result = bt.backtest(price, bt.buy_and_hold_position(price), zero, 0.0, "2020-01-04", "2020-01-06")
+    assert list(result.index.day) == [4, 5, 6]
+    assert result["equity"].iloc[-1] == pytest.approx(1.21)
+
+
+def test_window_starts_on_the_first_trading_day_after_a_weekend_start():
+    idx = pd.bdate_range("2022-12-28", "2023-01-06")
+    price = pd.Series(np.arange(100.0, 100.0 + len(idx)), index=idx)
+    zero = pd.Series(0.0, index=idx)
+    result = bt.backtest(price, bt.buy_and_hold_position(price), zero, 0.0, "2023-01-01", "2023-01-06")
+    assert result.index[0] == pd.Timestamp("2023-01-02")
+    assert result["equity"].iloc[0] == 1.0
+    assert result["equity"].iloc[-1] == pytest.approx(price.loc["2023-01-06"] / price.loc["2023-01-02"])
+
+
+def test_summarize_counts_trades_and_time_in_market():
+    idx = _days(5)
+    price = pd.Series(100.0, index=idx)
+    position = pd.Series([0, 1, 1, 0, 0], index=idx, dtype=float)
+    result = bt.backtest(price, position, pd.Series(0.0, index=idx), 0.0, "2020-01-01", "2020-01-05")
+    stats = bt.summarize(result, periods=365)
+    assert set(stats) == {"CAGR", "Volatility", "Max drawdown", "Sharpe", "Trades", "Time in market"}
+    assert stats["Trades"] == 2
+    assert stats["Time in market"] == pytest.approx(0.5)

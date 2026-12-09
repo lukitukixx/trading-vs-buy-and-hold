@@ -189,3 +189,93 @@ def correlation_matrix(
     """
     common = prices.loc[start:end, tickers].dropna()
     return common.pct_change().dropna().corr()
+
+# =============================================================================
+# Strategy
+# =============================================================================
+
+
+def crossover_signal(price: pd.Series, short: int = 50, long: int = 200) -> pd.Series:
+    """1 when the short moving average is strictly above the long one, else 0.
+
+    While the long average does not exist yet (fewer than `long` prices) the
+    comparison is False, so the signal is 0: we stay out until there is data.
+    """
+    short_average = price.rolling(short).mean()
+    long_average = price.rolling(long).mean()
+    return (short_average > long_average).astype(int)
+
+
+def position_from_signal(signal: pd.Series) -> pd.Series:
+    """Position held on each day, given the signal computed from closing prices.
+
+    The signal on day t uses the close of day t, which is only known once the
+    market has shut. The earliest we can act is the next close (t+1), and the
+    position bought there first earns the return of day t+2. Shifting by two
+    days encodes exactly that, so no position ever depends on a price from the
+    day whose return it earns. The first two days have no signal yet: cash.
+    """
+    return signal.shift(2).fillna(0).astype(float)
+
+
+def buy_and_hold_position(price: pd.Series) -> pd.Series:
+    """Fully invested on every day: the benchmark every strategy must beat."""
+    return pd.Series(1.0, index=price.index)
+
+
+def backtest(
+    price: pd.Series,
+    position: pd.Series,
+    rf: pd.Series,
+    fee: float,
+    start: str,
+    end: str,
+) -> pd.DataFrame:
+    """Daily results of holding `position` in an asset, net of trading fees.
+
+    `position` (0 = cash, 1 = invested) and `rf` (cash return per day) share
+    the index of `price`. The window runs from the first day on or after
+    `start` to the last day on or before `end`. The first row is the starting
+    point: nothing held, nothing earned, equity 1.0.
+    """
+    # Returns come from the full price history, before slicing, so the first
+    # day of the window uses the previous close rather than being lost.
+    table = pd.DataFrame(
+        {
+            "position": position.astype(float),
+            "asset_return": price.pct_change(),
+            "rf": rf,
+        }
+    ).loc[start:end]
+    table["position"] = table["position"].astype(float)
+    table.iloc[0, table.columns.get_loc("position")] = 0.0  # start in cash
+
+    table["trade"] = table["position"].diff().abs().fillna(0.0)
+    # The part invested earns the asset's return, the rest earns cash. The fee
+    # is a share of the whole portfolio equal to fee x turnover (fraction of the
+    # portfolio bought or sold), taken off at the end of the same day.
+    gross = (
+        table["position"] * table["asset_return"]
+        + (1 - table["position"]) * table["rf"]
+    )
+    table["return"] = (1 - fee * table["trade"]) * (1 + gross) - 1
+    table.iloc[0, table.columns.get_loc("return")] = 0.0
+    table["equity"] = (1 + table["return"]).cumprod()
+    return table[["position", "trade", "asset_return", "rf", "return", "equity"]]
+
+
+def summarize(result: pd.DataFrame, periods: int) -> dict[str, float]:
+    """Headline statistics of one backtest.
+
+    The starting row is excluded from the daily statistics because it is not a
+    real trading day.
+    """
+    days = result.iloc[1:]
+    return {
+        "CAGR": cagr(result["equity"]),
+        "Volatility": annual_volatility(days["return"], periods),
+        "Max drawdown": max_drawdown(result["equity"]),
+        "Sharpe": sharpe_ratio(days["return"], days["rf"], periods),
+        "Trades": int((days["trade"] > 0).sum()),
+        "Time in market": float(days["position"].mean()),
+    }

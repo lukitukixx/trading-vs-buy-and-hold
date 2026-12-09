@@ -1,0 +1,13 @@
+[project]
+name = "trading-vs-buy-and-hold"
+version = "1.0.0"
+description = "Do simple trading strategies beat buy and hold once you include commissions?"
+requires-python = ">=3.15"
+dependencies = ["pandas", "numpy", "matplotlib", "yfinance"]
+
+[dependency-groups]
+dev = ["pytest", "jupyterlab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

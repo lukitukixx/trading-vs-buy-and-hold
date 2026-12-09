@@ -242,11 +242,17 @@ def backtest(
     # day of the window uses the previous close rather than being lost.
     table = pd.DataFrame(
         {
-            "position": position.astype(float),
+            "position": position.reindex(price.index).astype(float),
             "asset_return": price.pct_change(),
-            "rf": rf,
+            "rf": rf.reindex(price.index),
         }
     ).loc[start:end]
+    # A missing value would silently drop a day's return or fee (NaN is skipped
+    # by cumprod and lost by fillna), so refuse inputs that do not cover every
+    # day. Row 0 is the starting point and earns nothing, so NaN is fine there.
+    for column in ("position", "rf", "asset_return"):
+        if table[column].iloc[1:].isna().any():
+            raise ValueError(f"{column} has missing values inside the backtest window")
     table["position"] = table["position"].astype(float)
     table.iloc[0, table.columns.get_loc("position")] = 0.0  # start in cash
 

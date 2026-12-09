@@ -192,3 +192,20 @@ def test_summarize_counts_trades_and_time_in_market():
     assert set(stats) == {"CAGR", "Volatility", "Max drawdown", "Sharpe", "Trades", "Time in market"}
     assert stats["Trades"] == 2
     assert stats["Time in market"] == pytest.approx(0.5)
+
+
+def test_backtest_rejects_a_risk_free_rate_with_missing_days():
+    idx = _days(5)
+    price = pd.Series([100.0, 101.0, 110.0, 111.0, 112.0], index=idx)
+    rf = pd.Series(0.0001, index=idx).drop(idx[2])
+    with pytest.raises(ValueError, match="rf"):
+        bt.backtest(price, bt.buy_and_hold_position(price), rf, 0.001, "2020-01-01", "2020-01-05")
+
+
+def test_backtest_rejects_a_position_with_missing_days():
+    idx = _days(5)
+    price = pd.Series([100.0, 101.0, 110.0, 111.0, 112.0], index=idx)
+    position = pd.Series([0, 1, 1, 0, 0], index=idx, dtype=float).drop(idx[3])
+    rf = pd.Series(0.0, index=idx)
+    with pytest.raises(ValueError, match="position"):
+        bt.backtest(price, position, rf, 0.001, "2020-01-01", "2020-01-05")

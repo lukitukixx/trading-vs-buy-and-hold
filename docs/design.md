@@ -163,6 +163,7 @@ result); then method, limitations and "not investment advice"; then how to run i
 - **uv** (from github.com/astral-sh/uv, single binary, checksum verified) installs a recent
   Python and the project environment inside the folder, without administrator rights.
 - Python: the newest version for which all libraries have ready-made packages (3.14 expected).
+  Note: the project was built with Python 3.15.2 (see `.python-version`).
 - Libraries: pandas, numpy, matplotlib, yfinance, jupyterlab, pytest. Nothing else unless needed.
 
 ## 10. Working method and publishing

@@ -161,9 +161,14 @@ def annual_volatility(returns: pd.Series, periods: int) -> float:
     return returns.std(ddof=1) * periods**0.5
 
 
+def drawdown(equity: pd.Series) -> pd.Series:
+    """Fall from the highest value reached so far, each day: 0 at a new peak, else negative."""
+    return equity / equity.cummax() - 1
+
+
 def max_drawdown(equity: pd.Series) -> float:
     """Worst fall from a previous peak, as a negative fraction (e.g. -0.34)."""
-    return (equity / equity.cummax() - 1).min()
+    return drawdown(equity).min()
 
 
 def sharpe_ratio(returns: pd.Series, rf: pd.Series, periods: int) -> float:
@@ -195,14 +200,21 @@ def correlation_matrix(
 # =============================================================================
 
 
+def moving_averages(price: pd.Series, short: int, long: int) -> tuple[pd.Series, pd.Series]:
+    """Trailing means of the last `short` and last `long` prices, each day.
+
+    A day without enough history yet has no average (NaN).
+    """
+    return price.rolling(short).mean(), price.rolling(long).mean()
+
+
 def crossover_signal(price: pd.Series, short: int = 50, long: int = 200) -> pd.Series:
     """1 when the short moving average is strictly above the long one, else 0.
 
     While the long average does not exist yet (fewer than `long` prices) the
     comparison is False, so the signal is 0: we stay out until there is data.
     """
-    short_average = price.rolling(short).mean()
-    long_average = price.rolling(long).mean()
+    short_average, long_average = moving_averages(price, short, long)
     return (short_average > long_average).astype(int)
 
 

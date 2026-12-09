@@ -90,6 +90,11 @@ def test_max_drawdown_is_the_worst_fall_from_a_peak():
     assert bt.max_drawdown(pd.Series([1.0, 2.0, 1.0, 1.5, 0.9, 3.0])) == pytest.approx(-0.55)
 
 
+def test_drawdown_is_the_fall_from_the_running_peak():
+    curve = bt.drawdown(pd.Series([1.0, 2.0, 1.0, 1.5, 0.9, 3.0]))
+    assert list(curve) == pytest.approx([0.0, 0.0, -0.5, -0.25, -0.55, 0.0])
+
+
 def test_sharpe_ratio_uses_excess_returns():
     returns = pd.Series([0.02, 0.04])
     rf = pd.Series([0.01, 0.01])
@@ -121,6 +126,14 @@ def test_crossover_signal_is_one_when_the_short_average_is_above_the_long():
 def test_crossover_signal_is_out_until_the_long_average_exists():
     price = pd.Series([1.0, 2.0, 3.0])
     assert list(bt.crossover_signal(price, short=2, long=4)) == [0, 0, 0]
+
+
+def test_moving_averages_are_trailing_means():
+    price = pd.Series([1, 1, 1, 1, 5, 5], dtype=float)
+    short_average, long_average = bt.moving_averages(price, short=2, long=4)
+    nan = float("nan")
+    assert list(short_average) == pytest.approx([nan, 1, 1, 1, 3, 5], nan_ok=True)
+    assert list(long_average) == pytest.approx([nan, nan, nan, 1, 2, 3], nan_ok=True)
 
 
 def test_position_trades_the_day_after_the_signal():

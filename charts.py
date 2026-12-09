@@ -1,11 +1,11 @@
 """Charts and display tables for the analysis notebook.
 
-No strategy or reported metric is calculated here: every function draws (or
-formats) results that backtest.py has already produced. The only arithmetic
-is what a picture needs (a drawdown curve, the two moving averages of the
-example chart, crossover minus buy and hold), and each function that does
-it says so. Chart functions return a matplotlib Figure, which the notebook
-shows and `save` writes to figures/ for the README.
+No return, risk or strategy figure is calculated here: every function draws
+(or formats) results that backtest.py, or the notebook from backtest.py's
+output, has already produced. The only arithmetic left is layout (axis
+ranges, label positions, text colour on a fill). Chart functions return a
+matplotlib Figure, which the notebook shows and `save` writes to figures/
+for the README.
 
 The same visual rules hold in every chart:
 - each asset has one fixed colour (COLORS), used everywhere it appears;
@@ -26,7 +26,7 @@ import matplotlib.ticker as mticker
 import pandas as pd
 from matplotlib.dates import DateFormatter, YearLocator, date2num
 from matplotlib.figure import Figure
-from matplotlib.legend_handler import HandlerTuple
+from matplotlib.legend_handler import HandlerLine2D, HandlerTuple
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
@@ -112,16 +112,18 @@ def _figure(width, height, title, subtitle="", legend=False, **subplots):
     return fig, fig.subplots(**subplots)
 
 
-def _header_legend(fig, handles, labels, **kwargs) -> None:
+def _header_legend(fig, handles, labels, handler_map=None, **kwargs) -> None:
     """One row of legend under the subtitle (needs `_figure(..., legend=True)`).
 
-    A tuple of handles is drawn as one key with its marks side by side.
+    A tuple of handles is drawn as one key with its marks side by side;
+    `handler_map` can add handlers for particular handles.
     """
     width, height = fig.get_size_inches()
+    handler_map = {tuple: HandlerTuple(ndivide=None, pad=0.1), **(handler_map or {})}
     legend = fig.legend(
         handles, labels, loc="upper left", bbox_to_anchor=(0.05 / width, 1 - 0.7 / height),
         ncols=len(handles), borderpad=0, borderaxespad=0, columnspacing=1.6,
-        handler_map={tuple: HandlerTuple(ndivide=None, pad=0.1)}, **kwargs,
+        handler_map=handler_map, **kwargs,
     )
     legend.set_in_layout(False)
 
@@ -132,8 +134,8 @@ def _date(day) -> str:
     return f"{day.day} {day:%b %Y}"
 
 
-def _period(start, end) -> str:
-    """'1 Dec 2016 – 30 Nov 2026'."""
+def period(start, end) -> str:
+    """'2016-12-01', '2026-11-30' -> '1 Dec 2016 – 30 Nov 2026', the date style of every chart."""
     return f"{_date(start)} – {_date(end)}"
 
 
@@ -228,6 +230,20 @@ def _heatmap_axes(ax) -> None:
         spine.set_visible(False)
 
 
+class _MarkerNextToLabel(HandlerLine2D):
+    """Legend key that draws its single marker at the right end, next to the label.
+
+    Used when other keys in the same legend are wider (several marks side by
+    side), so a lone marker does not float in the middle of an empty key.
+    """
+
+    def get_xdata(self, legend, xdescent, ydescent, width, height, fontsize):
+        # A single marker is drawn at the middle of the returned line, so centre
+        # that (invisible) line on the spot just left of the label.
+        spot = width - xdescent - 0.4 * fontsize
+        return [spot - 1, spot + 1], [spot]
+
+
 def _signed(value, decimals, scale=1.0) -> str:
     """'+0.05', '0', '−0.10': a tick label for a gap that can be either sign."""
     if abs(value) < 1e-12:
@@ -275,18 +291,18 @@ def growth_of_one(prices: pd.DataFrame, start: str, end: str) -> Figure:
 def drawdowns(prices: pd.DataFrame, start: str, end: str) -> Figure:
     """How far each asset stood below its previous peak, one panel per asset.
 
-    The curve is equity / running peak - 1 of the no-fee buy-and-hold equity
-    from `bt.run_asset`. Its lowest point, marked on each panel, is the
-    maximum drawdown that `bt.max_drawdown` reports. All panels share one y axis.
+    The curve is `bt.drawdown` of the no-fee buy-and-hold equity from
+    `bt.run_asset`. Its lowest point, marked on each panel, is the maximum
+    drawdown that `bt.max_drawdown` reports. All panels share one y axis.
     """
     fig, axes = _figure(
         9, 6.4, "Drawdowns: how far below its previous peak each asset fell",
-        f"Buy and hold, no fees · {_period(start, end)}",
+        f"Buy and hold, no fees · {period(start, end)}",
         nrows=len(bt.ASSETS), sharex=True, sharey=True,
     )
     for ax, (ticker, name) in zip(axes, bt.ASSETS.items()):
         equity = bt.run_asset(prices, ticker, 0.0, start, end)["Buy and hold"]["equity"]
-        drawdown = equity / equity.cummax() - 1
+        drawdown = bt.drawdown(equity)
         color = COLORS[ticker]
         ax.fill_between(drawdown.index, drawdown, 0, color=color, alpha=0.15, lw=0)
         ax.plot(drawdown.index, drawdown, color=color, lw=1.2)
@@ -359,8 +375,9 @@ def crossover_example(price: pd.Series, short: int, long: int, start: str, end: 
     """One asset's price and its two moving averages, shaded while the strategy is invested.
 
     `price` is one asset's series from `bt.asset_prices` (named by its
-    ticker). The averages are the ones `bt.crossover_signal` compares,
-    computed on the full history so they exist from the first day shown. The
+    ticker). The averages come from `bt.moving_averages`, the ones
+    `bt.crossover_signal` compares, computed on the full history so they
+    exist from the first day shown. The
     shading is the position from `bt.position_from_signal`: it starts two
     days after each crossing, once the trade has been made.
     """
@@ -368,17 +385,18 @@ def crossover_example(price: pd.Series, short: int, long: int, start: str, end: 
     color = COLORS.get(ticker, INK)
     shown = slice(start, end)
     held = bt.position_from_signal(bt.crossover_signal(price, short, long)).loc[shown]
+    short_average, long_average = bt.moving_averages(price, short, long)
     fig, ax = _figure(
         9, 4.8, f"The crossover rule on the {bt.ASSETS.get(ticker, ticker)}",
         f"Invested while the {short}-day average is above the {long}-day average, "
-        f"in cash otherwise · {_period(start, end)}",
+        f"in cash otherwise · {period(start, end)}",
         legend=True,
     )
     ax.fill_between(held.index, 0, 1, where=held > 0, transform=ax.get_xaxis_transform(),
                     color=color, alpha=0.12, lw=0, label="Strategy invested")
     ax.plot(price.loc[shown], color=color, lw=1.3, label="Price (adjusted close)")
-    ax.plot(price.rolling(short).mean().loc[shown], color=INK, lw=1.5, label=f"{short}-day average")
-    ax.plot(price.rolling(long).mean().loc[shown], color=INK_2, lw=1.8, ls=(0, (5, 2)),
+    ax.plot(short_average.loc[shown], color=INK, lw=1.5, label=f"{short}-day average")
+    ax.plot(long_average.loc[shown], color=INK_2, lw=1.8, ls=(0, (5, 2)),
             label=f"{long}-day average")
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda value, _: f"${value:g}"))
     _year_axis(ax, step=1)
@@ -398,7 +416,7 @@ def strategy_vs_buy_and_hold(
     The dates and "log scale" are added after `subtitle`.
     """
     dates = next(iter(runs.values()))["Buy and hold"].index
-    details = [subtitle, _period(dates[0], dates[-1]), "log scale, each panel its own"]
+    details = [subtitle, period(dates[0], dates[-1]), "log scale, each panel its own"]
     fig, axes = _figure(
         9, 6.2, "Crossover strategy vs buy and hold: growth of $1",
         " · ".join(part for part in details if part),
@@ -427,14 +445,13 @@ def strategy_vs_buy_and_hold(
     return fig
 
 
-def advantage_vs_fee(table: pd.DataFrame, subtitle: str = "") -> Figure:
+def advantage_vs_fee(advantage: pd.DataFrame, subtitle: str = "") -> Figure:
     """Crossover minus buy and hold as the fee grows: CAGR (left) and Sharpe (right).
 
-    `table` is the output of `bt.results_table` (index Asset, Fee, Strategy).
-    For each asset and fee the chart subtracts the buy-and-hold row from the
-    crossover row. Above the zero line the crossover did better.
+    `advantage` has the index (Asset, Fee) and the columns CAGR and Sharpe,
+    each the crossover's value minus buy and hold's, as computed in the
+    notebook from `bt.results_table`. Above the zero line the crossover did better.
     """
-    advantage = table.xs("Crossover", level="Strategy") - table.xs("Buy and hold", level="Strategy")
     tickers = list(advantage.index.unique("Asset"))
     fees = advantage.index.unique("Fee")
     fig, axes = _figure(9, 5, "Crossover minus buy and hold, at each fee level", subtitle,
@@ -509,33 +526,35 @@ def out_of_sample(table: pd.DataFrame, subtitle: str = "") -> Figure:
     """Test-period CAGR (left) and Sharpe (right) per asset, for each strategy.
 
     `table` has the index (Strategy, Asset) and the columns CAGR and Sharpe,
-    as built in the notebook from `bt.results_table` on the test period.
-    "Buy and hold" is a grey diamond; the other strategies, in table order,
-    are a filled and then a hollow circle in the asset's colour.
+    as built in the notebook from `bt.results_table` on the test period. Each
+    asset gets one row with a thin lane per strategy, in table order, so equal
+    values never hide each other: "Buy and hold" is a grey diamond, the other
+    strategies a filled and then a hollow circle in the asset's colour.
     """
     strategies = list(table.index.unique("Strategy"))
     tickers = list(table.index.unique("Asset"))
     crossovers = [strategy for strategy in strategies if strategy != "Buy and hold"]
+    lane = 0.26  # vertical distance between the strategies of one asset
+    offsets = {s: (k - (len(strategies) - 1) / 2) * lane for k, s in enumerate(strategies)}
 
     def marker(strategy, color, size):
-        # Buy and hold is drawn on top so it stays visible when a circle has the same value.
         if strategy == "Buy and hold":
-            return {"marker": "D", "ms": size * 0.8, "color": INK_2, "mec": "white", "mew": 1,
-                    "zorder": 4}
-        fill = color if strategy == crossovers[0] else "none"
-        return {"marker": "o", "ms": size, "color": color, "mfc": fill, "mew": 2, "zorder": 3}
+            return {"marker": "D", "ms": size * 0.85, "color": INK_2, "mec": "white", "mew": 1}
+        fill = color if strategy == crossovers[0] else "white"
+        return {"marker": "o", "ms": size, "color": color, "mfc": fill, "mew": 2}
 
-    fig, axes = _figure(9, 5, "Out of sample: the years after the windows were chosen", subtitle,
+    fig, axes = _figure(9, 5.6, "Out of sample: the years after the windows were chosen", subtitle,
                         legend=True, ncols=2, sharey=True)
     rows = list(range(len(tickers)))
     for ax, column, title in ((axes[0], "CAGR", "Annual return (CAGR)"),
                               (axes[1], "Sharpe", "Sharpe ratio")):
         values = table[column].unstack("Strategy").loc[tickers, strategies]
-        ax.hlines(rows, values.min(axis=1), values.max(axis=1), color=AXIS, lw=2, zorder=1)
         for strategy in strategies:
             for row, ticker in zip(rows, tickers):
-                style = marker(strategy, COLORS[ticker], 9)
-                ax.plot(values.loc[ticker, strategy], row, ls="none", **style)
+                y = row + offsets[strategy]
+                value = values.loc[ticker, strategy]
+                ax.hlines(y, 0, value, color=AXIS, lw=1.2, zorder=1)  # stem from zero
+                ax.plot(value, y, ls="none", zorder=3, **marker(strategy, COLORS[ticker], 8))
         ax.set_xlim(min(0, values.min().min()), values.max().max() * 1.12)
         ax.axvline(0, color=AXIS, lw=1, zorder=1)
         ax.set_title(title)
@@ -543,12 +562,17 @@ def out_of_sample(table: pd.DataFrame, subtitle: str = "") -> Figure:
     _percent_axis(axes[0].xaxis)
     axes[0].set_yticks(rows, [bt.ASSETS[ticker] for ticker in tickers])
     axes[0].tick_params(axis="y", length=0, labelcolor=INK, labelsize=10)
-    axes[0].invert_yaxis()
-    handles = []  # buy and hold: one grey diamond; a crossover: one circle per asset colour
+    axes[0].set_ylim(len(tickers) - 0.5, -0.5)  # first asset at the top
+    # Legend keys: buy and hold is one grey diamond, a crossover one circle per asset colour.
+    handles, handlers = [], {}
     for strategy in strategies:
         keys = [Line2D([], [], ls="none", **marker(strategy, c, 7)) for c in COLORS.values()]
-        handles.append(keys[0] if strategy == "Buy and hold" else tuple(keys))
-    _header_legend(fig, handles, strategies, handlelength=5)
+        if strategy == "Buy and hold":
+            handles.append(keys[0])
+            handlers[keys[0]] = _MarkerNextToLabel()
+        else:
+            handles.append(tuple(keys))
+    _header_legend(fig, handles, strategies, handler_map=handlers, handlelength=5)
     return fig
 
 
@@ -564,20 +588,28 @@ def save(fig: Figure, name: str) -> None:
 
 
 def format_table(
-    table: pd.DataFrame, percent=PERCENT_COLUMNS, decimals: int = 2, signed: bool = False
+    table: pd.DataFrame,
+    percent=PERCENT_COLUMNS,
+    decimals: int = 2,
+    signed: bool = False,
+    points: bool = False,
 ) -> pd.DataFrame:
     """A copy of `table` as text, ready to display.
 
     Columns named in `percent` (in any level of the column labels) become
-    percentages with one decimal, whole-number columns are left as they are,
-    and other numbers get `decimals` decimals; `signed` puts a + on positive
-    values. Tickers become asset names and fee levels become percentages.
+    percentages with one decimal, or percentage points ("-4.1 pp") with
+    `points`, for differences between two percentages. Whole-number columns
+    are left as they are and other numbers get `decimals` decimals; `signed`
+    puts a + on positive values. Tickers become asset names and fee levels
+    become percentages.
     """
     sign = "+" if signed else ""
 
     def as_text(column: pd.Series) -> pd.Series:
         names = column.name if isinstance(column.name, tuple) else (column.name,)
         if any(name in percent for name in names):
+            if points:
+                return column.map(lambda value: f"{value * 100:{sign}.1f} pp")
             pattern = "{:" + sign + ".1%}"
         elif pd.api.types.is_integer_dtype(column):
             pattern = "{}"

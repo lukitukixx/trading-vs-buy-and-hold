@@ -209,3 +209,58 @@ def test_backtest_rejects_a_position_with_missing_days():
     rf = pd.Series(0.0, index=idx)
     with pytest.raises(ValueError, match="position"):
         bt.backtest(price, position, rf, 0.001, "2020-01-01", "2020-01-05")
+
+
+def _synthetic_prices():
+    days = pd.date_range("2019-01-01", "2022-06-30", freq="D", name="Date")
+    rng = np.random.default_rng(1)
+    frame = pd.DataFrame(index=days)
+    frame["SPY"] = 100 * np.cumprod(1 + rng.normal(0.0005, 0.01, len(days)))
+    frame["BTC-USD"] = 100 * np.cumprod(1 + rng.normal(0.001, 0.03, len(days)))
+    frame["^IRX"] = 2.0
+    return frame
+
+
+WINDOW = dict(start="2021-01-01", end="2021-12-31", tickers=["SPY", "BTC-USD"])
+
+
+def test_results_table_has_one_row_per_asset_fee_and_strategy():
+    table = bt.results_table(_synthetic_prices(), fees=(0.0, 0.01), **WINDOW)
+    assert len(table) == 2 * 2 * 2
+    assert table.index.names == ["Asset", "Fee", "Strategy"]
+
+
+def test_higher_fees_never_help_the_crossover():
+    table = bt.results_table(_synthetic_prices(), fees=(0.0, 0.001, 0.01), **WINDOW)
+    cagr = table.xs("Crossover", level="Strategy")["CAGR"]
+    for ticker in ["SPY", "BTC-USD"]:
+        assert cagr.xs(ticker, level="Asset").is_monotonic_decreasing
+
+
+def test_buy_and_hold_does_not_depend_on_the_crossover_windows():
+    prices = _synthetic_prices()
+    a = bt.results_table(prices, fees=(0.001,), short=20, long=100, **WINDOW)
+    b = bt.results_table(prices, fees=(0.001,), short=50, long=200, **WINDOW)
+    pd.testing.assert_frame_equal(a.xs("Buy and hold", level="Strategy"), b.xs("Buy and hold", level="Strategy"))
+
+
+def test_asset_metrics_is_buy_and_hold_without_fees():
+    prices = _synthetic_prices()
+    metrics = bt.asset_metrics(prices, **WINDOW)
+    table = bt.results_table(prices, fees=(0.0,), **WINDOW).xs(("Buy and hold", 0.0), level=("Strategy", "Fee"))
+    pd.testing.assert_frame_equal(metrics, table[["CAGR", "Volatility", "Max drawdown", "Sharpe"]], check_names=False)
+
+
+def test_grid_search_tries_only_short_below_long_and_ranks_by_mean_sharpe():
+    grid = bt.grid_search(_synthetic_prices(), **WINDOW)
+    assert len(grid) == 11
+    assert all(short < long for short, long in grid.index)
+    assert grid["Mean Sharpe"].is_monotonic_decreasing
+    assert grid["Mean Sharpe"].iloc[0] == pytest.approx(grid[["SPY", "BTC-USD"]].iloc[0].mean())
+
+
+def test_grid_search_ignores_prices_after_the_training_period():
+    prices = _synthetic_prices()
+    changed = prices.copy()
+    changed.loc["2022-01-01":, ["SPY", "BTC-USD"]] *= 2
+    pd.testing.assert_frame_equal(bt.grid_search(prices, **WINDOW), bt.grid_search(changed, **WINDOW))

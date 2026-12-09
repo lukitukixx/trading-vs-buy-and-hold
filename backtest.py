@@ -285,3 +285,106 @@ def summarize(result: pd.DataFrame, periods: int) -> dict[str, float]:
         "Trades": int((days["trade"] > 0).sum()),
         "Time in market": float(days["position"].mean()),
     }
+
+# =============================================================================
+# Experiments
+# =============================================================================
+
+
+def run_asset(
+    prices: pd.DataFrame,
+    ticker: str,
+    fee: float,
+    start: str,
+    end: str,
+    short: int = 50,
+    long: int = 200,
+) -> dict[str, pd.DataFrame]:
+    """Backtest the crossover and buy and hold on one asset.
+
+    The signal is computed on the asset's full history, before the window is
+    cut, so the moving averages already exist on the first day of the window.
+    Position and cash return are built on the asset's own dates, as `backtest`
+    requires.
+    """
+    price = asset_prices(prices, ticker)
+    rf = risk_free_rate(prices, price.index)
+    crossover = position_from_signal(crossover_signal(price, short, long))
+    return {
+        "Crossover": backtest(price, crossover, rf, fee, start, end),
+        "Buy and hold": backtest(price, buy_and_hold_position(price), rf, fee, start, end),
+    }
+
+
+def results_table(
+    prices: pd.DataFrame,
+    fees=FEES,
+    start: str = EVAL_START,
+    end: str = EVAL_END,
+    short: int = 50,
+    long: int = 200,
+    tickers: list[str] | None = None,
+) -> pd.DataFrame:
+    """Summary statistics for every asset, fee and strategy.
+
+    One row per (Asset, Fee, Strategy), in the order the assets and fees are
+    given, with the crossover listed before buy and hold.
+    """
+    rows = {}
+    for ticker in tickers or list(ASSETS):
+        for fee in fees:
+            results = run_asset(prices, ticker, fee, start, end, short, long)
+            for strategy, result in results.items():
+                rows[(ticker, fee, strategy)] = summarize(result, periods_per_year(ticker))
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table.index = pd.MultiIndex.from_tuples(table.index, names=["Asset", "Fee", "Strategy"])
+    return table
+
+
+def asset_metrics(
+    prices: pd.DataFrame,
+    start: str = EVAL_START,
+    end: str = EVAL_END,
+    tickers: list[str] | None = None,
+) -> pd.DataFrame:
+    """Return and risk of each asset held for the whole window, with no fee."""
+    rows = {}
+    for ticker in tickers or list(ASSETS):
+        result = run_asset(prices, ticker, 0.0, start, end)["Buy and hold"]
+        stats = summarize(result, periods_per_year(ticker))
+        rows[ticker] = {key: stats[key] for key in ("CAGR", "Volatility", "Max drawdown", "Sharpe")}
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis("Asset")
+
+
+def grid_search(
+    prices: pd.DataFrame,
+    fee: float = HEADLINE_FEE,
+    start: str = EVAL_START,
+    end: str = TRAIN_END,
+    shorts=SHORT_WINDOWS,
+    longs=LONG_WINDOWS,
+    tickers: list[str] | None = None,
+) -> pd.DataFrame:
+    """Crossover Sharpe ratio for every window pair, best average first.
+
+    Only the training period is used (`end` defaults to TRAIN_END), so the
+    chosen windows are never tuned on the data they are later judged on.
+    Pairs where the short window is not below the long one are skipped.
+    """
+    tickers = tickers or list(ASSETS)
+    rows = {}
+    for short in shorts:
+        for long in longs:
+            if short >= long:
+                continue
+            rows[(short, long)] = {
+                ticker: summarize(
+                    run_asset(prices, ticker, fee, start, end, short, long)["Crossover"],
+                    periods_per_year(ticker),
+                )["Sharpe"]
+                for ticker in tickers
+            }
+    grid = pd.DataFrame.from_dict(rows, orient="index")
+    grid.index = pd.MultiIndex.from_tuples(grid.index, names=["short", "long"])
+    grid["Mean Sharpe"] = grid[tickers].mean(axis=1)
+    return grid.sort_values("Mean Sharpe", ascending=False)

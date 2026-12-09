@@ -135,3 +135,57 @@ def risk_free_rate(prices: pd.DataFrame, index: pd.DatetimeIndex) -> pd.Series:
     days_elapsed = pd.Series(index, index=index).diff().dt.days
     rate = previous_yield / 100 * days_elapsed / 365
     return rate.fillna(0.0)
+
+# =============================================================================
+# Metrics
+# =============================================================================
+
+
+def periods_per_year(ticker: str) -> int:
+    """Trading days per year: Bitcoin trades every day, the ETFs about 252."""
+    return 365 if ticker == "BTC-USD" else 252
+
+
+def cagr(equity: pd.Series) -> float:
+    """Compound annual growth rate of an equity curve.
+
+    Years are measured in calendar time (365.25 days) rather than by counting
+    rows, so assets with different trading calendars are comparable.
+    """
+    years = (equity.index[-1] - equity.index[0]).days / 365.25
+    return (equity.iloc[-1] / equity.iloc[0]) ** (1 / years) - 1
+
+
+def annual_volatility(returns: pd.Series, periods: int) -> float:
+    """Sample standard deviation of per-period returns, scaled to a year."""
+    return returns.std(ddof=1) * periods**0.5
+
+
+def max_drawdown(equity: pd.Series) -> float:
+    """Worst fall from a previous peak, as a negative fraction (e.g. -0.34)."""
+    return (equity / equity.cummax() - 1).min()
+
+
+def sharpe_ratio(returns: pd.Series, rf: pd.Series, periods: int) -> float:
+    """Annualised mean excess return over its standard deviation.
+
+    Excess means return above the cash return `rf`. A flat excess series has
+    no risk to divide by, so it scores 0.0 rather than infinity or noise.
+    """
+    excess = returns - rf
+    spread = excess.std(ddof=1)
+    if spread < 1e-12:
+        return 0.0
+    return excess.mean() / spread * periods**0.5
+
+
+def correlation_matrix(
+    prices: pd.DataFrame, tickers: list[str], start: str, end: str
+) -> pd.DataFrame:
+    """Correlation of daily returns between assets.
+
+    Only dates on which every ticker has a price are kept, so a return that
+    spans a weekend for Bitcoin lines up with the ETFs' Friday-to-Monday move.
+    """
+    common = prices.loc[start:end, tickers].dropna()
+    return common.pct_change().dropna().corr()

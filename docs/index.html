@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trading strategies vs buy and hold: interactive results</title>
+  <meta name="description" content="Interactive charts from a Python backtest: does a 50/200 moving-average crossover beat buy and hold once you pay commissions? Ten years of ETF and Bitcoin data.">
+  <link rel="icon" href="https://lukitukixx.github.io/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <!-- Chart.js draws the charts; app.js feeds it the numbers from data.json -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header class="top wrap">
+    <a class="brand" href="https://lukitukixx.github.io/">Lucas Ramón</a>
+    <a class="top-link" href="https://github.com/lukitukixx/trading-vs-buy-and-hold">View code</a>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>Do simple trading strategies beat buy and hold once you include commissions?</h1>
+      <p class="answer">No, not in this test.</p>
+      <p class="lead">A classic rule, hold an asset while its 50-day moving average is above its 200-day average and sit in cash otherwise, against simply buying and holding. Five assets, ten years of daily prices, a commission on every trade. Point at the charts to read the values.</p>
+      <ul class="findings">
+        <li><strong>Return:</strong> buy and hold earned more on all five assets, at every fee, even with no fee at all.</li>
+        <li><strong>Risk-adjusted return:</strong> the crossover was roughly level on two assets and behind on three.</li>
+        <li><strong>Fees:</strong> the crossover traded rarely, so fees changed little. Its real cost was the time it spent in cash.</li>
+      </ul>
+      <noscript><p class="note">The charts need JavaScript. The same results are in the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold#the-evidence">README</a>.</p></noscript>
+    </section>
+
+    <section class="glass card" aria-labelledby="growth-title">
+      <h2 id="growth-title">Growth of $1 in each asset</h2>
+      <p class="hint">Buy and hold, no fee, <span data-period></span>, log scale. Click an asset in the legend to hide or show it.</p>
+      <div class="chart-box">
+        <canvas id="growth-chart" role="img" aria-label="Line chart of the value of one dollar held in each of the five assets over ten years"></canvas>
+      </div>
+    </section>
+
+    <section class="glass card" aria-labelledby="strategy-title">
+      <h2 id="strategy-title">Crossover strategy vs buy and hold</h2>
+      <p class="hint">Growth of $1 at a <span data-fee></span> fee per trade. Shaded bands are the spells the crossover spent in cash.</p>
+      <div class="controls" role="group" aria-label="Asset">
+        <div class="pills" id="strategy-assets"></div>
+      </div>
+      <div class="chart-box">
+        <canvas id="strategy-chart" role="img" aria-label="Line chart of the crossover strategy and buy and hold for the chosen asset"></canvas>
+      </div>
+    </section>
+
+    <section class="glass card" aria-labelledby="fees-title">
+      <h2 id="fees-title">What fees do</h2>
+      <p class="hint">Drag the fee per trade. Bars show the crossover's annual return minus buy and hold's, in percentage points; below zero means buy and hold earned more.</p>
+      <div class="controls fee-control">
+        <label for="fee-slider">Fee per trade: <output id="fee-output" for="fee-slider"></output></label>
+        <input id="fee-slider" type="range" min="0" max="4" step="1" value="2">
+        <div class="fee-scale" id="fee-scale" aria-hidden="true"></div>
+      </div>
+      <div class="chart-box chart-box--short">
+        <canvas id="fee-chart" role="img" aria-label="Bar chart of the return gap between the crossover and buy and hold for each asset at the chosen fee"></canvas>
+      </div>
+      <div class="table-wrap">
+        <table class="stats">
+          <caption>At the chosen fee: <span class="wide-only">crossover / buy and hold</span><span class="narrow-only">crossover above, buy and hold below</span></caption>
+          <thead>
+            <tr>
+              <th scope="col">Asset</th>
+              <th scope="col">Annual return</th>
+              <th scope="col">Sharpe ratio</th>
+              <th scope="col">Worst fall</th>
+              <th scope="col">Trades</th>
+            </tr>
+          </thead>
+          <tbody id="fee-table"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="glass card" aria-labelledby="oos-title">
+      <h2 id="oos-title">Out of sample: the years after the windows were chosen</h2>
+      <p class="hint">Judged on <span data-test></span> at a <span data-fee></span> fee: buy and hold, the standard 50/200 crossover, and the window pair that scored best on <span data-train></span> (marked tuned).</p>
+      <div class="controls" role="group" aria-label="Measure">
+        <div class="pills" id="oos-measure">
+          <button type="button" class="pill" data-measure="cagr" aria-pressed="true">Annual return</button>
+          <button type="button" class="pill" data-measure="sharpe" aria-pressed="false">Sharpe ratio</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="oos-chart" role="img" aria-label="Dot chart of the test-period result of buy and hold and two crossover strategies for each asset"></canvas>
+      </div>
+    </section>
+
+    <section class="method" aria-labelledby="method-title">
+      <h2 id="method-title">How it was tested</h2>
+      <ul>
+        <li>Funds you can buy, not indices: SPY (S&amp;P 500), URTH (MSCI World), QQQ (Nasdaq 100), GLD (gold), plus Bitcoin. Adjusted closes, so dividends count.</li>
+        <li>The signal at one day's close is traded at the next day's close, so no decision uses a price it could not have known.</li>
+        <li>Out of the market, money earns the 13-week US Treasury bill rate.</li>
+        <li>Every buy or sell pays the fee; both strategies start in cash and pay to get in.</li>
+      </ul>
+      <p>Limitations, the full method and every table are in the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold#readme">README</a> and the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold/blob/main/analysis.ipynb">notebook</a>. The numbers on this page come from the same code.</p>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Educational analysis of historical data, not investment advice.</p>
+    <p>By <a href="https://lukitukixx.github.io/">Lucas Ramón Manzano</a>. <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold">Code on GitHub</a>.</p>
+  </footer>
+</body>
+</html>

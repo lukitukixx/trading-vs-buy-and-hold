@@ -55,7 +55,7 @@ Install [uv](https://docs.astral.sh/uv/), then:
 git clone https://github.com/lukitukixx/trading-vs-buy-and-hold.git
 cd trading-vs-buy-and-hold
 uv sync                            # installs Python 3.15 and the locked libraries
-uv run pytest                      # runs the 43 tests
+uv run pytest                      # runs the 45 tests
 uv run jupyter lab analysis.ipynb  # opens the notebook
 ```
 

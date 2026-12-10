@@ -258,7 +258,7 @@ function feeChart(data) {
     type: "bar",
     data: {
       // On phones each name goes on two lines ("Nasdaq" / "100") so the labels do not overlap.
-      labels: tickers.map((t) => (isNarrow() ? names[t].split(" ") : names[t])),
+      labels: tickers.map((t) => names[t]),
       datasets: [
         {
           label: "Return gap",
@@ -274,14 +274,22 @@ function feeChart(data) {
     },
     options: {
       scales: {
-        x: { grid: { display: false }, border: { display: false }, ticks: { maxRotation: 0, autoSkip: false } },
+        x: {
+          grid: { display: false },
+          border: { display: false },
+          // Re-checked on every resize: on phones each name goes on two lines ("Nasdaq" / "100").
+          ticks: {
+            maxRotation: 0,
+            autoSkip: false,
+            callback: (_, i) => (isNarrow() ? names[tickers[i]].split(" ") : names[tickers[i]]),
+          },
+        },
         y: {
           min: yMin,
           max: yMax,
           border: { display: false },
           grid: { color: (ctx) => (ctx.tick.value === 0 ? ZERO_LINE : GRID) },
           ticks: { callback: (value) => `${signed(value, 0)} pp` },
-          title: { display: !isNarrow(), text: "Percentage points a year", color: INK_2 },
         },
       },
       plugins: {
@@ -467,11 +475,10 @@ function showFallback() {
     message.append("The interactive chart could not load. ", link);
     box.replaceChildren(message);
   }
-  for (const controls of document.querySelectorAll(".controls")) controls.hidden = true;
+  for (const part of document.querySelectorAll(".controls, .table-wrap")) part.hidden = true;
 }
 
 async function main() {
-  if (!window.Chart) return showFallback(); // the chart library did not load
   let data;
   try {
     const response = await fetch("data.json");
@@ -481,8 +488,9 @@ async function main() {
     console.error(error);
     return showFallback();
   }
+  fillText(data.meta); // the text is right even if the charts cannot be drawn
+  if (!window.Chart) return showFallback(); // the chart library did not load
   setDefaults();
-  fillText(data.meta);
   growthChart(data);
   strategyChart(data);
   feeChart(data);

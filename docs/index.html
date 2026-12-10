@@ -34,7 +34,7 @@
 
     <section class="glass card" aria-labelledby="growth-title">
       <h2 id="growth-title">Growth of $1 in each asset</h2>
-      <p class="hint">Buy and hold, no fee, <span data-period></span>, log scale. Click an asset in the legend to hide or show it.</p>
+      <p class="hint">Buy and hold, no fee, <span data-period>1 Dec 2016 to 30 Nov 2026</span>, log scale. Click an asset in the legend to hide or show it.</p>
       <div class="chart-box">
         <canvas id="growth-chart" role="img" aria-label="Line chart of the value of one dollar held in each of the five assets over ten years"></canvas>
       </div>
@@ -42,7 +42,7 @@
 
     <section class="glass card" aria-labelledby="strategy-title">
       <h2 id="strategy-title">Crossover strategy vs buy and hold</h2>
-      <p class="hint">Growth of $1 at a <span data-fee></span> fee per trade. Shaded bands are the spells the crossover spent in cash.</p>
+      <p class="hint">Growth of $1 at a <span data-fee>0.10%</span> fee per trade. Shaded bands are the spells the crossover spent in cash.</p>
       <div class="controls" role="group" aria-label="Asset">
         <div class="pills" id="strategy-assets"></div>
       </div>
@@ -81,7 +81,7 @@
 
     <section class="glass card" aria-labelledby="oos-title">
       <h2 id="oos-title">Out of sample: the years after the windows were chosen</h2>
-      <p class="hint">Judged on <span data-test></span> at a <span data-fee></span> fee: buy and hold, the standard 50/200 crossover, and the window pair that scored best on <span data-train></span> (marked tuned).</p>
+      <p class="hint">Judged on <span data-test>1 Jan 2023 to 30 Nov 2026</span> at a <span data-fee>0.10%</span> fee: buy and hold, the standard 50/200 crossover, and the window pair that scored best on <span data-train>1 Dec 2016 to 31 Dec 2022</span> (marked tuned). Gold's result depends on where the window ends; see <a href="#limitations">Limitations</a>.</p>
       <div class="controls" role="group" aria-label="Measure">
         <div class="pills" id="oos-measure">
           <button type="button" class="pill" data-measure="cagr" aria-pressed="true">Annual return</button>
@@ -101,7 +101,17 @@
         <li>Out of the market, money earns the 13-week US Treasury bill rate.</li>
         <li>Every buy or sell pays the fee; both strategies start in cash and pay to get in.</li>
       </ul>
-      <p>Limitations, the full method and every table are in the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold#readme">README</a> and the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold/blob/main/analysis.ipynb">notebook</a>. The numbers on this page come from the same code.</p>
+    </section>
+
+    <section class="method" id="limitations" aria-labelledby="limits-title">
+      <h2 id="limits-title">Limitations</h2>
+      <ul>
+        <li>One strategy, five assets and one ten-year period, with only a handful of trades per asset: a few well- or badly-timed signals move each result a lot.</li>
+        <li>Where the window ends matters. It ends near the bottom of gold's 2026 fall, which the crossover sat out in cash, and that one fall is where gold's smaller worst fall and its out-of-sample lead come from. With the window ending at the end of 2025, buy and hold did better on gold too.</li>
+        <li>The five assets were chosen in 2026, and all of them rose strongly over the decade. Assets that crashed and never recovered, where moving to cash helps most, are missing, which favours buy and hold.</li>
+        <li>Taxes, bid-ask spreads and slippage are not modelled. Fund fees are already inside the prices.</li>
+      </ul>
+      <p>The numbers behind these points, the full method and every table are in the README's <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold#limitations">limitations</a> and the <a href="https://github.com/lukitukixx/trading-vs-buy-and-hold/blob/main/analysis.ipynb">notebook</a>. The numbers on this page come from the same code.</p>
     </section>
   </main>
 

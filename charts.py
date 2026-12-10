@@ -128,15 +128,15 @@ def _header_legend(fig, handles, labels, handler_map=None, **kwargs) -> None:
     legend.set_in_layout(False)
 
 
-def _date(day) -> str:
-    """'2016-12-01' -> '1 Dec 2016'."""
-    day = pd.Timestamp(day)
-    return f"{day.day} {day:%b %Y}"
+def day(date) -> str:
+    """'2016-12-01' -> '1 Dec 2016', the date style of every chart and of table headers."""
+    date = pd.Timestamp(date)
+    return f"{date.day} {date:%b %Y}"
 
 
 def period(start, end) -> str:
     """'2016-12-01', '2026-11-30' -> '1 Dec 2016 – 30 Nov 2026', the date style of every chart."""
-    return f"{_date(start)} – {_date(end)}"
+    return f"{day(start)} – {day(end)}"
 
 
 def _money(value) -> str:
@@ -264,8 +264,8 @@ def growth_of_one(prices: pd.DataFrame, start: str, end: str) -> Figure:
     ETFs stay readable next to Bitcoin.
     """
     fig, ax = _figure(
-        9, 5.2, f"Growth of $1 invested on {_date(start)}",
-        f"Buy and hold, dividends reinvested, no fees · until {_date(end)} · log scale",
+        9, 5.2, f"Growth of $1 invested on {day(start)}",
+        f"Buy and hold, dividends reinvested, no fees · until {day(end)} · log scale",
         legend=True,
     )
     curves = {

@@ -1,6 +1,6 @@
 # Design: Do simple trading strategies beat buy and hold after fees?
 
-Status: draft for approval · Date: 9 Dec 2026 · Author: Lucas Ramón Manzano (with Claude)
+Status: approved 9 Dec 2026 · Author: Lucas Ramón Manzano (with Claude)
 
 ## 1. Intent and why
 
@@ -138,7 +138,7 @@ return advantage over buy and hold as the fee grows ("at what fee does it stop p
 
 ## 8. Deliverables and repository layout
 
-Local folder `/Users/lukitukixx/market-analysis`, public GitHub repository
+Local folder `market-analysis`, public GitHub repository
 `lukitukixx/trading-vs-buy-and-hold`.
 
 ```

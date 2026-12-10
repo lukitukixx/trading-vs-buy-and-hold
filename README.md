@@ -2,6 +2,8 @@
 
 A classic trading rule (hold an asset while its 50-day moving average is above its 200-day average, sit in cash otherwise) tested against simply buying and holding. Five assets, ten years (1 Dec 2016 to 30 Nov 2026), a commission on every trade. The full analysis is in [`analysis.ipynb`](analysis.ipynb).
 
+**[Explore the results interactively](https://lukitukixx.github.io/trading-vs-buy-and-hold/)**: point at the charts to read the values, switch assets and drag the fee.
+
 ## The answer
 
 **No, not in this test.** The crossover lost on return for all five assets. On risk-adjusted return it was roughly level on two and behind on three. It did soften the worst falls on three, though on gold that depends on the window ending near its 2026 trough.
@@ -53,7 +55,7 @@ Install [uv](https://docs.astral.sh/uv/), then:
 git clone https://github.com/lukitukixx/trading-vs-buy-and-hold.git
 cd trading-vs-buy-and-hold
 uv sync                            # installs Python 3.15 and the locked libraries
-uv run pytest                      # runs the 35 tests
+uv run pytest                      # runs the 43 tests
 uv run jupyter lab analysis.ipynb  # opens the notebook
 ```
 
@@ -63,16 +65,18 @@ The notebook reads the saved snapshot. To download fresh prices from Yahoo Finan
 uv run python -c "import backtest as bt; p = bt.download_prices(); bt.check_prices(p, list(bt.ASSETS) + [bt.RISK_FREE], bt.DATA_START, bt.EVAL_END); bt.save_prices(p)"
 ```
 
-New data will change the numbers, so the results above match the saved snapshot, not a fresh download.
+New data will change the numbers, so the results above match the saved snapshot, not a fresh download. Running the notebook also rewrites `docs/data.json`, the file the interactive page draws.
 
 ## Project layout
 
 - `analysis.ipynb`: the full analysis, with outputs saved so GitHub shows tables and charts
 - `backtest.py`: data download and checks, metrics, the crossover rule, the backtest with fees, the experiments
 - `charts.py`: the charts and display tables used by the notebook
-- `tests/test_backtest.py`: tests for look-ahead, fees, cash interest, buy and hold and the metrics
+- `site_data.py`: turns the notebook's results into `docs/data.json` for the interactive page
+- `tests/`: tests for look-ahead, fees, cash interest, buy and hold, the metrics and the page's data
 - `data/prices.csv`: the price snapshot the notebook reads
 - `figures/`: the charts as PNG files (the four above and five more from the notebook)
+- `docs/index.html`, `app.js`, `style.css`, `data.json`: the interactive page (GitHub Pages serves this folder); `data.json` is written by the notebook's last cell
 - `docs/design.md`: the design written before the code
 - `pyproject.toml`, `uv.lock`, `.python-version`: the environment
 - `LICENSE`: MIT
